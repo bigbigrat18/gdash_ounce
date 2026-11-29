@@ -27,7 +27,11 @@ jobs:
           docker run --rm -v "$PWD:/build/gdash" -w /build/gdash ounce-devkit \
             make -j"$(nproc)" ${{ matrix.flags }}
           mkdir -p out
-          mv gdash.nro out/gdash_${{ matrix.name }}.nro
+          if [ "${{ matrix.name }}" = switch2 ]; then
+            mv gdash.nro out/gdash_ounce.nro
+          else
+            mv gdash.nro out/gdash_ounce_switch1.nro
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
