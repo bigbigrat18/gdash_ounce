@@ -19,25 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # devkitPro's image already has devkitA64, libnx and the Switch portlibs.
-      # The Switch 2 devkit (libounce, OunceVK, libkaihen) is installed from
-      # the [ounce] repository's package files directly: syncing pacman's
-      # databases would hit pkg.devkitpro.org, which often refuses CI runners.
       - name: Build the devkit image
-        run: |
-          mkdir -p /tmp/devkit && cd /tmp/devkit
-          curl -fsSL -o ounce.db https://pkg.ouncebrew.org/ounce.db
-          for pkg in libounce ouncevk libkaihen; do
-            file=$(tar -xOf ounce.db --wildcards "$pkg-[0-9]*/desc" | grep -A1 '^%FILENAME%$' | tail -n1)
-            echo "$pkg: $file"
-            curl -fsSL -o "$file" "https://pkg.ouncebrew.org/$file"
-          done
-          cat > Dockerfile <<'EOF'
-          FROM docker.io/devkitpro/devkita64:20260219
-          COPY *.pkg.tar.zst /tmp/pkgs/
-          RUN dkp-pacman -U --noconfirm /tmp/pkgs/*.pkg.tar.zst && rm -rf /tmp/pkgs
-          EOF
-          docker build -t ounce-devkit .
+        run: sh .github/scripts/devkit-image.sh
 
       - name: Build
         run: |
@@ -50,3 +33,48 @@ jobs:
         with:
           name: gdash_${{ matrix.name }}
           path: out/*.nro
+
+  # Every push to main publishes the Switch 2 build as the latest release,
+  # as gdash_ounce.nro. The version is APP_VERSION from the Makefile, or the
+  # next patch version when that one is already released (next-version.sh).
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick the version
+        id: version
+        run: |
+          version=$(sh .github/scripts/next-version.sh)
+          echo "Releasing v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the devkit image
+        run: sh .github/scripts/devkit-image.sh
+
+      - name: Build
+        run: |
+          docker run --rm -v "$PWD:/build/gdash" -w /build/gdash ounce-devkit \
+            make -j"$(nproc)" APP_VERSION=${{ steps.version.outputs.version }}
+          mkdir -p out
+          mv gdash.nro out/gdash_ounce.nro
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" out/gdash_ounce.nro \
+            --target "$GITHUB_SHA" \
+            --title "Geometry Dash for Switch 2 v$VERSION" \
+            --latest \
+            --generate-notes

@@ -21,8 +21,8 @@ endif
 #---------------------------------------------------------------------------------
 TARGET		:=	$(notdir $(CURDIR))
 APP_TITLE	:=	Geometry Dash
-APP_AUTHOR	:=	naga
-APP_VERSION	:=	1.0.4
+APP_AUTHOR	:=	dingus/bigbigrat18
+APP_VERSION	:=	1.1.1
 BUILD		:=	build
 SOURCES		:=	source
 DATA		:=	data

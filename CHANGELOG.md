@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased — Switch 2 (kaiHEN) port
+## 1.1.1 — 2026-11-29
+
+- Set the app author to dingus/bigbigrat18.
+- Publish every push to `main` as the latest GitHub release (`gdash_ounce.nro`),
+  numbered from `APP_VERSION` or the next patch version.
+
+## 1.1.0 — 2026-11-25 — Switch 2 (kaiHEN) port
 
 - Build for Switch 2 with the ounce devkit by default (`make SWITCH1=1` for Switch 1).
 - Map the Android libraries through kaiHEN's `ldr:ro` service as in-place NRO images.
