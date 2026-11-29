@@ -29,19 +29,20 @@ What differs from the Switch 1 build:
 * Thread pinning uses whatever cores the process core mask grants instead of
   assuming Switch 1's four.
 * `debug.log` (loader layout, module addresses, fatal errors) and `stderr.log`
-  (OunceVK/Mesa output) are written next to the `.nro`. Grab these if
+  (OunceVK/Mesa output) are written next to `gdash_ounce.nro`. Grab these if
   something breaks on hardware.
 
 ### Download
 
 Grab `gdash_ounce.nro` from the [Releases](../../releases) page (Switch 2 /
-kaiHEN). Every push also builds Switch 1 and Switch 2 `.nro`s under
-[Actions](../../actions); open a run and download its artifacts.
+kaiHEN). Every push to `main` publishes a new `gdash_ounce.nro` there as the
+latest release, and every push builds one under [Actions](../../actions)
+(open a run and download its `gdash_switch2` artifact).
 
 ### How to install
 
 Your saves and settings folder from the Switch 1 port works as-is: copy it
-over and drop the Switch 2 `.nro` in.
+over and drop `gdash_ounce.nro` in.
 
 You need a **2.2.14x arm64** Android release; extract the files from your own
 legally-owned copy of the game.
@@ -56,7 +57,7 @@ Create a separate folder for each game you install and fill it:
 
 ```
 /switch/<anything>/
-  gdash_switch2.nro       # or whatever the .nro is called
+  gdash_ounce.nro
   libcocos2dcpp.so        # from the APK's lib/arm64-v8a/
   libfmod.so              # from the APK's lib/arm64-v8a/
   assets/                 # the entire contents of the APK's assets/ folder
