@@ -115,6 +115,18 @@ static void code_range_add(uintptr_t lo, uintptr_t hi) {
   if (hi > code_hi) code_hi = hi;
 }
 
+// for crash.c: index of the Jit region holding addr, or -1
+int geode_exec_region_at(uintptr_t addr, uintptr_t *base) {
+  for (int i = 0; i < exec_high; i++) {
+    ExecRegion *r = &exec_regions[i];
+    if (r->used && addr >= r->rx && addr < r->rx + r->size) {
+      *base = r->rx;
+      return i;
+    }
+  }
+  return -1;
+}
+
 static ExecRegion *exec_find(uintptr_t addr, size_t n) {
   for (int i = 0; i < exec_high; i++) {
     ExecRegion *r = &exec_regions[i];
@@ -927,6 +939,22 @@ int geode_start(void *vm) {
     mkdir(p, 0777);
     snprintf(p, sizeof(p), "%s/save", base_dir);
     mkdir(p, 0777);
+    // test builds: Geode's log thread hides where a crash happens, so log
+    // synchronously unless the user already has Geode settings
+    snprintf(p, sizeof(p), "%s/save/geode", base_dir);
+    mkdir(p, 0777);
+    snprintf(p, sizeof(p), "%s/save/geode/mods", base_dir);
+    mkdir(p, 0777);
+    snprintf(p, sizeof(p), "%s/save/geode/mods/geode.loader", base_dir);
+    mkdir(p, 0777);
+    snprintf(p, sizeof(p), "%s/save/geode/mods/geode.loader/settings.json", base_dir);
+    if (!file_exists(p)) {
+      FILE *f = fopen(p, "w");
+      if (f) {
+        fputs("{\"log-thread\": false}", f);
+        fclose(f);
+      }
+    }
     snprintf(p, sizeof(p), "%s/game_version.txt", internal_dir);
     if (!file_exists(p)) {
       FILE *f = fopen(p, "w");
