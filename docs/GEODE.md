@@ -2,6 +2,21 @@
 
 Branch: `geode-test`. Nothing here is built or tested yet.
 
+## Status (hardware, Dec 2026)
+
+Working on Switch 2 with GD 2.2091 (Android 2.2.145, version code 43) and
+Geode v6.1.0: the loader boots, the Geode menu opens, the index loads and
+mods install and run (tested with Eclipse).
+
+Fixes that got it there:
+- GD must be 2.2091: an older lib leaves ~156 Geode imports unresolved.
+- pthread calls return Linux errno values (ETIMEDOUT 110): newlib's 116 made
+  libc++'s condition_variable throw and killed Geode's async workers.
+- eventfd is a loopback UDP socket connected to itself (curl's multi wakeup).
+- Unknown JNI methods returning arrays (getScreenInsets) return NULL.
+- crash.txt: abort() writes a backtrace; libc++ abort messages go to
+  debug.log. Hard faults under hbloader don't reach our exception handler.
+
 ## TL;DR
 
 It looks doable. The game version matches, and kaiHEN (libkaihen 20261201) now
