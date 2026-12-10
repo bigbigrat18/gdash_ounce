@@ -312,6 +312,7 @@ int net_errno_to_linux(int value) {
     case ENETUNREACH:    return 101;
     case ENETDOWN:       return 100;
     case ETIMEDOUT:      return 110;
+    case EDEADLK:        return 35;
     case EHOSTDOWN:      return 112;
     case EHOSTUNREACH:   return 113;
     case EINPROGRESS:    return 115;
