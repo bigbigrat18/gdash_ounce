@@ -71,6 +71,7 @@ extern so_module game_mod; // main.c
 
 static so_module *cxx_mod;
 static so_module *geode_mod;
+static int geode_missing_imports;
 static char base_dir[512], internal_dir[600];
 
 /* ------------------------------------------------------------------------
@@ -885,6 +886,8 @@ so_module *geode_load_library(const char *path) {
   code_range_add((uintptr_t)mod->load_virtbase, (uintptr_t)mod->load_virtbase + mod->code_size);
   debug_log("geode: loaded %s at %p (%zu KB, %d missing imports)\n", mod->soname,
             mod->load_virtbase, mod->load_size / 1024, missing);
+  if (strstr(path, GEODE_SO_NAME))
+    geode_missing_imports = missing;
   mutexUnlock(&load_lock);
 
   so_execute_init_array(mod);
@@ -951,6 +954,16 @@ int geode_start(void *vm) {
   geode_mod = geode_load_library(geode_path);
   if (!geode_mod)
     return 0;
+
+  // Android's linker refuses a library with unresolved imports; Geode's are
+  // game functions, so missing ones mean another GD version than Geode's
+  if (geode_missing_imports) {
+    fatal_error("Geode does not match this version of the game:\n"
+                "%d game functions it needs are missing\n(list in debug.log).\n\n"
+                "Use the GD version this Geode release supports,\n"
+                "or delete %s to play without Geode.",
+                geode_missing_imports, GEODE_SO_NAME);
+  }
 
   typedef int (*JniOnLoad)(void *vm, void *reserved);
   JniOnLoad onload = (JniOnLoad)so_lookup_export(geode_mod, "JNI_OnLoad");
