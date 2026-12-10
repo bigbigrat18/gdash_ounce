@@ -41,6 +41,9 @@
 #include "net_shim.h"
 #include "prefs.h"
 #include "save_manager.h"
+#ifdef __SWITCH2__
+#include "geode_probe.h"
+#endif
 
 static void *heap_so_base = NULL;
 static size_t heap_so_limit = 0;
@@ -712,6 +715,11 @@ int main(int argc, char **argv) {
   so_flush_caches(&fmod_mod);
   so_finalize(&game_mod);
   so_flush_caches(&game_mod);
+
+#ifdef __SWITCH2__
+  // geode-test: can we patch mapped game code and use JIT memory? (debug.log)
+  geode_probe_run(so_try_find_addr_rx(&game_mod, "_ZN7cocos2d11CCFileUtils14purgeFileUtilsEv"));
+#endif
 
   // fake TLS must exist before any game code runs (static ctors read the
   // stack-guard cookie); init_array below is game code

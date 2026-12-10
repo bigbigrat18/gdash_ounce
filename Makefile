@@ -53,6 +53,11 @@ LDFLAGS += -Wl,--wrap=eglSwapBuffers,--wrap=eglGetProcAddress,--wrap=__libnx_exi
 LIBS	:= -lSDL2 -lEGL -lGLESv2 -lglapi -ldrm_nouveau \
 		-lnx -lm
 
+# Switch 2: libkaihen (kaihenWriteCode, and the RO backend for libounce's Jit)
+ifeq ($(strip $(SWITCH1)),)
+LIBS	:= -lkaihen $(LIBS)
+endif
+
 #---------------------------------------------------------------------------------
 LIBDIRS	:= $(PORTLIBS) $(LIBNX)
 
