@@ -944,22 +944,6 @@ int geode_start(void *vm) {
     mkdir(p, 0777);
     snprintf(p, sizeof(p), "%s/save", base_dir);
     mkdir(p, 0777);
-    // test builds: Geode's log thread hides where a crash happens, so log
-    // synchronously unless the user already has Geode settings
-    snprintf(p, sizeof(p), "%s/save/geode", base_dir);
-    mkdir(p, 0777);
-    snprintf(p, sizeof(p), "%s/save/geode/mods", base_dir);
-    mkdir(p, 0777);
-    snprintf(p, sizeof(p), "%s/save/geode/mods/geode.loader", base_dir);
-    mkdir(p, 0777);
-    snprintf(p, sizeof(p), "%s/save/geode/mods/geode.loader/settings.json", base_dir);
-    if (!file_exists(p)) {
-      FILE *f = fopen(p, "w");
-      if (f) {
-        fputs("{\"log-thread\": false}", f);
-        fclose(f);
-      }
-    }
     snprintf(p, sizeof(p), "%s/game_version.txt", internal_dir);
     if (!file_exists(p)) {
       FILE *f = fopen(p, "w");

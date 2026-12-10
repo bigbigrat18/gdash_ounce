@@ -72,13 +72,21 @@ jobs:
           mkdir -p out
           mv gdash.nro out/gdash_ounce.nro
 
+      - name: Build the Geode bundle
+        run: sh .github/scripts/geode-bundle.sh
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "v$VERSION" out/gdash_ounce.nro \
+          # hand-written notes for a version when .github/release-notes/ has them
+          notes="--generate-notes"
+          if [ -f ".github/release-notes/v$VERSION.md" ]; then
+            notes="--notes-file .github/release-notes/v$VERSION.md"
+          fi
+          gh release create "v$VERSION" out/gdash_ounce.nro out/geode_bundle.zip \
             --target "$GITHUB_SHA" \
             --title "Geometry Dash for Switch 2 v$VERSION" \
             --latest \
-            --generate-notes
+            $notes

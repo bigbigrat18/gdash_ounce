@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.0.0 — 2026-12-10 — GD 2.2091 + Geode
+
+**Geometry Dash 2.2091 with the Geode mod loader on Switch 2.**
+
+- Load [Geode](https://geode-sdk.org) v6.1.0 on Switch 2: put `Geode.android64.so`,
+  `libc++_shared.so` and Geode's resources (`geode_bundle.zip` in the release)
+  next to the game. Needs the full game 2.2091 (Android 2.2.145, code 43).
+- Hooks work: code patches go through kaiHEN's `ldr:ro` WriteCode, and hook
+  trampolines live in JIT memory.
+- A small dynamic linker for Android libraries: `dlopen`/`dlsym`/`dladdr`,
+  symbol lookup by GNU/SysV hash, `DT_NEEDED` resolution, so Geode mods
+  (`.geode` packages) load at runtime. Eclipse tested.
+- Geode refuses to start (with a message) on a GD version it doesn't support,
+  instead of crashing.
+- Networking for Geode: a working `eventfd` (loopback UDP) so curl's multi
+  interface runs; the mod index loads.
+- Fix pthread calls returning newlib errno values: `ETIMEDOUT` is now Linux's
+  110, so C++ `condition_variable::wait_for` no longer throws on a timeout.
+- JNI: methods returning arrays that the fake JNI doesn't know return `NULL`.
+- Crash info: `abort()` writes `crash.txt` with a backtrace (module+offset),
+  and libc++ abort messages ("uncaught exception …") go to `debug.log`.
+- `debug.log` records the build time at startup.
+- About 95 more libc functions for Geode and mods (fortify `*_chk`, `getentropy`,
+  `statvfs`, `pread64`/`pwrite64`, `timegm`, …).
+- README: the 2.2.145 full game is version code 43.
+
 ## 1.1.1 — 2026-11-29
 
 - Set the app author to dingus/bigbigrat18.

@@ -5,6 +5,13 @@
 </div>
 <h1 align=center>Geometry Dash · Switch Port</h1>
 
+<h2 align=center>⚡ Now on GD 2.2091 — with the Geode mod loader ⚡</h2>
+
+> [!IMPORTANT]
+> **v2.0 runs Geometry Dash 2.2091 (Android 2.2.145) with [Geode](https://geode-sdk.org) v6.1.0 on Switch 2.**
+> Browse the Geode index and install mods right in the game (yes, Eclipse works).
+> Geode needs exactly **2.2091** — see [Geode](#geode-switch-2) below.
+
 A wrapper/port of the Android releases of **Geometry Dash**, **Meltdown**,
 **SubZero**, **World**, and **Lite**. It loads the original arm64 game binaries —
 `libcocos2dcpp.so` (RobTop's cocos2d-x 2.2 fork + the game) and the stock
@@ -39,16 +46,39 @@ kaiHEN). Every push to `main` publishes a new `gdash_ounce.nro` there as the
 latest release, and every push builds one under [Actions](../../actions)
 (open a run and download its `gdash_switch2` artifact).
 
+### Geode (Switch 2)
+
+[Geode](https://geode-sdk.org) runs on the Switch 2 build. It needs the
+**full game 2.2091** (Android `2.2.145`, version code 43) — the version Geode
+v6.1.0 targets. Other versions start without Geode (the port refuses to load it
+and says why).
+
+1. Set up the game as below with the `libcocos2dcpp.so`, `libfmod.so` and
+   `assets/` from a **2.2.145** APK.
+2. Download `geode_bundle.zip` from the same release and extract it into the
+   game folder. It contains `Geode.android64.so` (Geode v6.1.0, unmodified),
+   `libc++_shared.so` (the Android C++ runtime, from Geode's Android launcher)
+   and Geode's resources under `geode/internal/`.
+3. Start the game: the Geode button is on the main menu. Mods download from the
+   index and are installed under `geode/game/geode/mods/`.
+
+To play without Geode, delete `Geode.android64.so`. Geode's files live in
+`geode/` in the game folder (`geode/logcat.txt` is its log). If something
+crashes, `debug.log`, `crash.txt` and `geode/logcat.txt` are what to send.
+
+How it works (code patching through kaiHEN, JIT pages for hooks, a small
+dynamic linker for mods) is written up in [docs/GEODE.md](docs/GEODE.md).
+
 ### How to install
 
 Your saves and settings folder from the Switch 1 port works as-is: copy it
 over and drop `gdash_ounce.nro` in.
 
-You need a **2.2.14x arm64** Android release; extract the files from your own
+You need a **2.2.14x arm64** Android release (**2.2.145** for Geode); extract the files from your own
 legally-owned copy of the game.
 
 Compatibility has been checked against the supplied **full game 2.2.145**
-arm64 package (code 42), **2.2.148** Meltdown (code 15), SubZero (code 13),
+arm64 package (code 43), **2.2.148** Meltdown (code 15), SubZero (code 13),
 World (code 15), and Lite (code 44), alongside the older full-game library.
 The port handles both the older GNU and the newer Android libc++ string layouts
 used by these releases.
