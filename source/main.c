@@ -645,7 +645,7 @@ int main(int argc, char **argv) {
     char log_path[600];
     snprintf(log_path, sizeof(log_path), "%s/stderr.log", path_base());
     freopen(log_path, "w", stderr);
-    debug_log("--- start (Switch 2 / kaiHEN build)\n");
+    debug_log("--- start (Switch 2 / kaiHEN build, built " __DATE__ " " __TIME__ ")\n");
   }
 #endif
 
