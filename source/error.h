@@ -12,5 +12,7 @@
 void fatal_error(const char *fmt, ...) __attribute__((noreturn));
 // appends to <game folder>/debug.log
 void debug_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+// abort() for loaded libraries: writes crash.txt with a backtrace first
+void crash_abort(void) __attribute__((noreturn));
 
 #endif

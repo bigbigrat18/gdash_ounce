@@ -28,6 +28,9 @@
 #include "paths.h"
 #include "util.h"
 #include "jni_fake.h"
+#ifdef __SWITCH2__
+#include "geode_loader.h"
+#endif
 #include "prefs.h"
 #include "audio.h"
 #include "net_shim.h"
@@ -369,6 +372,8 @@ static juint call_int(const char *name, va_list va) {
   }
   if (!strcmp(name, "getAPILevel"))
     return ANDROID_SDK_INT;
+  if (!strcmp(name, "getLauncherVersion"))
+    return 32; // Geode launcher 1.9.1
   return 0;
 }
 
@@ -403,7 +408,7 @@ static double call_double(const char *name, va_list va) {
   return 0.0;
 }
 
-static void *call_object(const char *name, va_list va) {
+static void *call_object(const char *name, const char *sig, va_list va) {
   // nativeInit-era plumbing some builds walk: keep non-NULL
   if (!strcmp(name, "getClassLoader"))
     return jni_make_object("ClassLoader");
@@ -413,6 +418,14 @@ static void *call_object(const char *name, va_list va) {
     return jni_make_object("Context");
   if (!strcmp(name, "getAssets"))
     return jni_make_object("AssetManager");
+
+#ifdef __SWITCH2__
+  // --- Geode (com/geode/launcher/utils/GeodeUtils) ---
+  if (!strcmp(name, "getBaseDirectory"))
+    return jni_make_string(geode_base_dir());
+  if (!strcmp(name, "getInternalDirectory"))
+    return jni_make_string(geode_internal_dir());
+#endif
 
   if (!strcmp(name, "getUserID"))
     return jni_make_string(net_user_id());
@@ -434,6 +447,11 @@ static void *call_object(const char *name, va_list va) {
   }
   if (!strcmp(name, "loadAndDecryptFileToString"))
     return NULL; // "no such file": the game falls back to its own save path
+
+  // GeodeUtils.getScreenInsets()[I and other unknown array returns: NULL
+  // (callers null-check; a string here gets read as an int array)
+  if (sig && strstr(sig, ")["))
+    return NULL;
 
   // unknown object-returning method: empty string is the safest non-NULL
   // (JniHelper's jstring2string doesn't always null-check)
@@ -566,11 +584,11 @@ static juint j_CallBooleanMethod(void *env, void *obj, FakeID *id, ...) {
 }
 
 static void *j_CallObjectMethodV(void *env, void *obj, FakeID *id, va_list va) {
-  (void)env; (void)obj; return call_object(id->name, va);
+  (void)env; (void)obj; return call_object(id->name, id->sig, va);
 }
 static void *j_CallObjectMethod(void *env, void *obj, FakeID *id, ...) {
   va_list va; va_start(va, id);
-  void *r = call_object(id->name, va);
+  void *r = call_object(id->name, id->sig, va);
   va_end(va); return r;
 }
 
@@ -622,11 +640,11 @@ static double j_CallDoubleMethod(void *env, void *obj, FakeID *id, ...) {
 // --- static variants ---------------------------------------------------------
 
 static void *j_CallStaticObjectMethodV(void *env, void *cls, FakeID *id, va_list va) {
-  (void)env; (void)cls; return call_object(id->name, va);
+  (void)env; (void)cls; return call_object(id->name, id->sig, va);
 }
 static void *j_CallStaticObjectMethod(void *env, void *cls, FakeID *id, ...) {
   va_list va; va_start(va, id);
-  void *r = call_object(id->name, va);
+  void *r = call_object(id->name, id->sig, va);
   va_end(va); return r;
 }
 static juint j_CallStaticBooleanMethodV(void *env, void *cls, FakeID *id, va_list va) {

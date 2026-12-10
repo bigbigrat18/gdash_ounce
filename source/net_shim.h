@@ -52,6 +52,7 @@ int fcntl_fake(int fd, int cmd, ...);
 int ioctl_fake(int fd, unsigned long request, ...);
 int pipe_fake(int fds[2]);
 int socketpair_fake(int domain, int type, int protocol, int sv[2]);
+int eventfd_fake(unsigned initval, int flags);
 int gethostname_fake(char *name, size_t len);
 unsigned if_nametoindex_fake(const char *ifname);
 const char *gai_strerror_fake(int ecode);

@@ -16,6 +16,7 @@
 #include <switch.h>
 
 #include "pthr.h"
+#include "net_shim.h"
 #include "util.h"
 
 #define BIONIC_PTHREAD_MUTEX_INITIALIZER            0
@@ -458,13 +459,13 @@ int pthread_mutex_destroy_soloader(pthread_mutex_t_bionic *mutex) {
 int pthread_mutex_lock_soloader(pthread_mutex_t_bionic *mutex) {
   if (!mutex) return EINVAL;
   mutex_static_init(mutex, NULL);
-  return pthread_mutex_lock(mutex->real_ptr);
+  return net_errno_to_linux(pthread_mutex_lock(mutex->real_ptr));
 }
 
 int pthread_mutex_trylock_soloader(pthread_mutex_t_bionic *mutex) {
   if (!mutex) return EINVAL;
   mutex_static_init(mutex, NULL);
-  return pthread_mutex_trylock(mutex->real_ptr);
+  return net_errno_to_linux(pthread_mutex_trylock(mutex->real_ptr));
 }
 
 int pthread_mutex_unlock_soloader(pthread_mutex_t_bionic *mutex) {
@@ -509,7 +510,7 @@ int pthread_cond_wait_soloader(pthread_cond_t_bionic *cond, pthread_mutex_t_bion
   if (!cond || !mutex) return EINVAL;
   cond_static_init(cond, NULL);
   mutex_static_init(mutex, NULL);
-  return pthread_cond_wait(cond->real_ptr, mutex->real_ptr);
+  return net_errno_to_linux(pthread_cond_wait(cond->real_ptr, mutex->real_ptr));
 }
 
 int pthread_cond_timedwait_soloader(pthread_cond_t_bionic *cond, pthread_mutex_t_bionic *mutex,
@@ -517,7 +518,7 @@ int pthread_cond_timedwait_soloader(pthread_cond_t_bionic *cond, pthread_mutex_t
   if (!cond || !mutex) return EINVAL;
   cond_static_init(cond, NULL);
   mutex_static_init(mutex, NULL);
-  return pthread_cond_timedwait(cond->real_ptr, mutex->real_ptr, abstime);
+  return net_errno_to_linux(pthread_cond_timedwait(cond->real_ptr, mutex->real_ptr, abstime));
 }
 
 int pthread_attr_init_soloader(pthread_attr_t_bionic *attr) {

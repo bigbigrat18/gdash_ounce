@@ -13,7 +13,12 @@
 #define __CONFIG_H__
 
 // The .so images get this reserve; the newlib heap gets the rest of the heap.
+#ifdef __SWITCH2__
+// game + fmod, plus room for Geode, libc++_shared and mods
+#define SO_REGION_MB 640
+#else
 #define SO_REGION_MB 96
+#endif
 
 #define SO_NAME      "libcocos2dcpp.so"
 #define FMOD_SO_NAME "libfmod.so"

@@ -312,6 +312,7 @@ int net_errno_to_linux(int value) {
     case ENETUNREACH:    return 101;
     case ENETDOWN:       return 100;
     case ETIMEDOUT:      return 110;
+    case EDEADLK:        return 35;
     case EHOSTDOWN:      return 112;
     case EHOSTUNREACH:   return 113;
     case EINPROGRESS:    return 115;
@@ -662,6 +663,38 @@ int pipe_fake(int fds[2]) {
   (void)fds;
   errno = 38; // bionic/Linux ENOSYS (newlib uses 88)
   return -1;
+}
+
+// eventfd (curl's multi wakeup, Geode): Horizon has none, so use a UDP
+// socket on loopback connected to itself. write() queues a datagram, read()
+// takes one back and poll() sees it, which is all a wakeup fd needs.
+int eventfd_fake(unsigned initval, int flags) {
+  if (!net_up) { errno = 38; return -1; }
+  int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (fd < 0) {
+    fixup_socket_errno();
+    return -1;
+  }
+  struct sockaddr_in a;
+  memset(&a, 0, sizeof(a));
+  a.sin_family = AF_INET;
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  socklen_t len = sizeof(a);
+  if (bind(fd, (struct sockaddr *)&a, sizeof(a)) < 0 ||
+      getsockname(fd, (struct sockaddr *)&a, &len) < 0 ||
+      connect(fd, (struct sockaddr *)&a, sizeof(a)) < 0) {
+    int e = errno;
+    close(fd);
+    errno = net_errno_to_linux(e);
+    return -1;
+  }
+  if (flags & LINUX_O_NONBLOCK) // EFD_NONBLOCK
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+  if (initval) {
+    uint64_t v = initval;
+    send(fd, &v, sizeof(v), 0);
+  }
+  return fd;
 }
 
 int socketpair_fake(int domain, int type, int protocol, int sv[2]) {

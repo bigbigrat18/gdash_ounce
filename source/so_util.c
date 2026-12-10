@@ -54,6 +54,15 @@ void so_free_temp(so_module *mod) {
   mod->so_base = NULL;
 }
 
+// points the symbol and hash tables into the image at `image` (load_base
+// while it is ours, load_virtbase once RO has mapped it)
+static void so_point_tables(so_module *mod, uintptr_t image) {
+  mod->syms = (Elf64_Sym *)(image + mod->syms_off);
+  mod->dynstrtab = (char *)(image + mod->dynstr_off);
+  mod->gnu_hash = mod->gnu_hash_off ? (uint32_t *)(image + mod->gnu_hash_off) : NULL;
+  mod->sysv_hash = mod->sysv_hash_off ? (uint32_t *)(image + mod->sysv_hash_off) : NULL;
+}
+
 #ifdef __SWITCH2__
 /* ---------------------------------------------------------------------------
  * Switch 2 (kaiHEN): the game process may not call svcMapProcessCodeMemory or
@@ -135,6 +144,7 @@ static void so_nro_layout(so_module *mod, u32 *text_size, u32 *ro_size, u32 *dat
 
   *text_size = (u32)text_end;
   *ro_size = (u32)(data_start - text_end);
+  mod->code_size = data_start;
   *data_size = (u32)(mod->load_size - data_start);
   debug_log("so: %s text %x ro %x data %x%s\n", mod->name, *text_size, *ro_size, *data_size,
               rw_start == text_end ? " (relro read-only)" : "");
@@ -201,6 +211,38 @@ void so_place_all(void) {
   }
 }
 
+void *so_place_one(so_module *mod) {
+  so_ro_init();
+  so_write_nro_header(mod);
+  u64 base = 0;
+  Result rc = so_ro_map(mod, &base);
+  if (R_FAILED(rc)) {
+    debug_log("so: ldr:ro could not map %s (probe, %08x)\n", mod->name, rc);
+    return NULL;
+  }
+  ldrRoUnloadNro(base);
+  so_set_virtbase(mod, (void *)base);
+  return (void *)base;
+}
+
+void *so_map(so_module *mod) {
+  so_ro_init();
+  so_write_nro_header(mod);
+  u64 base = 0;
+  Result rc = so_ro_map(mod, &base);
+  if (R_FAILED(rc)) {
+    debug_log("so: ldr:ro could not map %s (%08x)\n", mod->name, rc);
+    return NULL;
+  }
+  if (base != (u64)mod->load_virtbase) {
+    ldrRoUnloadNro(base);
+    so_set_virtbase(mod, (void *)base);
+    return (void *)base;
+  }
+  so_point_tables(mod, base);
+  return (void *)base;
+}
+
 void so_finalize(so_module *mod) {
   so_ro_init();
   so_write_nro_header(mod); // relocation never touches it; rewrite to be safe
@@ -214,6 +256,11 @@ void so_finalize(so_module *mod) {
     fatal_error("Error: ldr:ro mapped %s at %p,\nnot at %p where it was relocated for.",
                 mod->name, (void *)base, mod->load_virtbase);
   }
+
+  // RO takes the heap pages at load_base while the image is mapped, so
+  // symbol lookups after this point (dlsym, late so_find_addr_rx) must read
+  // .dynsym/.dynstr from the mapped image, which is readable
+  so_point_tables(mod, (uintptr_t)mod->load_virtbase);
 }
 
 #else /* Switch 1 */
@@ -268,9 +315,21 @@ void so_finalize(so_module *mod) {
   }
 
   free(is_x_page);
+  // the heap pages at load_base are the kernel's while mapped
+  so_point_tables(mod, (uintptr_t)mod->load_virtbase);
 }
 
 #endif /* __SWITCH2__ */
+
+void so_copy_segments(so_module *mod) {
+  memset(mod->load_base, 0, mod->load_size);
+  for (int i = 0; i < mod->elf_hdr->e_phnum; i++) {
+    const Elf64_Phdr *p = &mod->phdr[i];
+    if (p->p_type == PT_LOAD)
+      memcpy((void *)((uintptr_t)mod->load_base + p->p_vaddr),
+             (void *)((uintptr_t)mod->so_base + p->p_offset), p->p_filesz);
+  }
+}
 
 int so_load(so_module *mod, const char *filename, void *base, size_t max_size) {
   int res = 0;
@@ -349,33 +408,53 @@ int so_load(so_module *mod, const char *filename, void *base, size_t max_size) {
 
   // copy segments to where they belong, then fix up the runtime phdrs to
   // point into the virtual address space
-  for (int i = 0; i < mod->elf_hdr->e_phnum; i++) {
-    Elf64_Phdr *p = &mod->prog_hdr[i];
-    if (p->p_type == PT_LOAD) {
-      memcpy((void *)((uintptr_t)mod->load_base + p->p_vaddr),
-             (void *)((uintptr_t)mod->so_base + p->p_offset),
-             p->p_filesz);
-    }
-    p->p_vaddr += (Elf64_Addr)mod->load_virtbase;
-  }
+  so_copy_segments(mod);
+  for (int i = 0; i < mod->elf_hdr->e_phnum; i++)
+    mod->prog_hdr[i].p_vaddr += (Elf64_Addr)mod->load_virtbase;
 
-  mod->syms = NULL;
-  mod->dynstrtab = NULL;
-
+  mod->syms_off = mod->dynstr_off = 0;
   for (int i = 0; i < mod->elf_hdr->e_shnum; i++) {
     char *sh_name = mod->shstrtab + mod->sec_hdr[i].sh_name;
     if (strcmp(sh_name, ".dynsym") == 0) {
-      mod->syms = (Elf64_Sym *)((uintptr_t)mod->load_base + mod->sec_hdr[i].sh_addr);
+      mod->syms_off = mod->sec_hdr[i].sh_addr;
       mod->num_syms = mod->sec_hdr[i].sh_size / sizeof(Elf64_Sym);
     } else if (strcmp(sh_name, ".dynstr") == 0) {
-      mod->dynstrtab = (char *)((uintptr_t)mod->load_base + mod->sec_hdr[i].sh_addr);
+      mod->dynstr_off = mod->sec_hdr[i].sh_addr;
     }
   }
 
-  if (mod->syms == NULL || mod->dynstrtab == NULL) {
+  if (!mod->syms_off || !mod->dynstr_off) {
     res = -2;
     goto err_free_load;
   }
+
+  // soname, needed libraries and hash tables from the dynamic section
+  {
+    const char *slash = strrchr(filename, '/');
+    strncpy(mod->soname, slash ? slash + 1 : filename, sizeof(mod->soname) - 1);
+    mod->num_needed = 0;
+    mod->gnu_hash_off = mod->sysv_hash_off = 0;
+    const char *strtab = (const char *)((uintptr_t)mod->load_base + mod->dynstr_off);
+    for (int i = 0; i < mod->phnum; i++) {
+      if (mod->phdr[i].p_type != PT_DYNAMIC)
+        continue;
+      const Elf64_Dyn *dyn = (const Elf64_Dyn *)((uintptr_t)mod->so_base + mod->phdr[i].p_offset);
+      for (; dyn->d_tag != DT_NULL; dyn++) {
+        if (dyn->d_tag == DT_SONAME) {
+          memset(mod->soname, 0, sizeof(mod->soname));
+          strncpy(mod->soname, strtab + dyn->d_un.d_val, sizeof(mod->soname) - 1);
+        } else if (dyn->d_tag == DT_NEEDED && mod->num_needed < SO_MAX_NEEDED) {
+          strncpy(mod->needed[mod->num_needed++], strtab + dyn->d_un.d_val,
+                  sizeof(mod->needed[0]) - 1);
+        } else if (dyn->d_tag == DT_GNU_HASH) {
+          mod->gnu_hash_off = dyn->d_un.d_ptr;
+        } else if (dyn->d_tag == DT_HASH) {
+          mod->sysv_hash_off = dyn->d_un.d_ptr;
+        }
+      }
+    }
+  }
+  so_point_tables(mod, (uintptr_t)mod->load_base);
 
   // register in the global module list (append, load order matters for resolution)
   mod->next = NULL;
@@ -493,9 +572,57 @@ int so_relocate(so_module *mod) {
   return 0;
 }
 
+static int so_sym_exported(const Elf64_Sym *sym) {
+  return sym->st_shndx != SHN_UNDEF && ELF64_ST_BIND(sym->st_info) != STB_LOCAL;
+}
+
 // look up an exported (defined) symbol in a single module;
 // returns its virtual (runtime) address or 0
-static uintptr_t so_lookup_export(so_module *mod, const char *name) {
+uintptr_t so_lookup_export(so_module *mod, const char *name) {
+  if (mod->gnu_hash) {
+    const uint32_t *h = mod->gnu_hash;
+    const uint32_t nbuckets = h[0], symoffset = h[1], bloom_size = h[2], bloom_shift = h[3];
+    const uint64_t *bloom = (const uint64_t *)&h[4];
+    const uint32_t *buckets = (const uint32_t *)&bloom[bloom_size];
+    const uint32_t *chain = &buckets[nbuckets];
+    uint32_t hash = 5381;
+    for (const unsigned char *c = (const unsigned char *)name; *c; c++)
+      hash = hash * 33 + *c;
+    const uint64_t word = bloom[(hash / 64) % bloom_size];
+    const uint64_t mask = (1ull << (hash % 64)) | (1ull << ((hash >> bloom_shift) % 64));
+    if ((word & mask) != mask)
+      return 0;
+    uint32_t idx = buckets[hash % nbuckets];
+    if (idx < symoffset)
+      return 0;
+    for (;; idx++) {
+      const uint32_t h2 = chain[idx - symoffset];
+      if ((hash | 1) == (h2 | 1)) {
+        const Elf64_Sym *sym = &mod->syms[idx];
+        if (so_sym_exported(sym) && strcmp(mod->dynstrtab + sym->st_name, name) == 0)
+          return (uintptr_t)mod->load_virtbase + sym->st_value;
+      }
+      if (h2 & 1)
+        return 0;
+    }
+  }
+  if (mod->sysv_hash) {
+    const uint32_t *h = mod->sysv_hash;
+    const uint32_t nbucket = h[0];
+    const uint32_t *bucket = &h[2], *chain = &h[2 + nbucket];
+    uint32_t hash = 0, g;
+    for (const unsigned char *c = (const unsigned char *)name; *c; c++) {
+      hash = (hash << 4) + *c;
+      if ((g = hash & 0xf0000000u)) hash ^= g >> 24;
+      hash &= ~g;
+    }
+    for (uint32_t i = bucket[hash % nbucket]; i; i = chain[i]) {
+      const Elf64_Sym *sym = &mod->syms[i];
+      if (so_sym_exported(sym) && strcmp(mod->dynstrtab + sym->st_name, name) == 0)
+        return (uintptr_t)mod->load_virtbase + sym->st_value;
+    }
+    return 0;
+  }
   for (int i = 0; i < mod->num_syms; i++) {
     if (mod->syms[i].st_shndx == SHN_UNDEF)
       continue;
@@ -550,6 +677,8 @@ int so_resolve(so_module *mod, DynLibFunction *funcs, int num_funcs, int taint_m
               uintptr_t addr = so_resolve_symbol(mod, funcs, num_funcs, name);
               if (addr) {
                 *ptr = addr + rels[j].r_addend;
+              } else if (ELF64_ST_BIND(sym->st_info) == STB_WEAK) {
+                *ptr = 0;
               } else if (taint_missing_imports) {
                 *ptr = rels[j].r_offset; // crash in an obvious location
               }
@@ -566,6 +695,94 @@ int so_resolve(so_module *mod, DynLibFunction *funcs, int num_funcs, int taint_m
   }
 
   return 0;
+}
+
+int so_resolve_with(so_module *mod, so_resolver resolver) {
+  // relocations repeat symbols a lot: resolve each symbol index once
+  uintptr_t *cache = calloc(mod->num_syms, sizeof(uintptr_t));
+  uint8_t *state = calloc(mod->num_syms, 1); // 0 new, 1 found, 2 missing
+  int missing = 0;
+
+  for (int i = 0; i < mod->elf_hdr->e_shnum; i++) {
+    char *sh_name = mod->shstrtab + mod->sec_hdr[i].sh_name;
+    if (strcmp(sh_name, ".rela.dyn") != 0 && strcmp(sh_name, ".rela.plt") != 0)
+      continue;
+    Elf64_Rela *rels = (Elf64_Rela *)((uintptr_t)mod->load_base + mod->sec_hdr[i].sh_addr);
+    const size_t count = mod->sec_hdr[i].sh_size / sizeof(Elf64_Rela);
+    for (size_t j = 0; j < count; j++) {
+      const int type = ELF64_R_TYPE(rels[j].r_info);
+      if (type != R_AARCH64_ABS64 && type != R_AARCH64_GLOB_DAT && type != R_AARCH64_JUMP_SLOT)
+        continue;
+      const uint32_t si = ELF64_R_SYM(rels[j].r_info);
+      const Elf64_Sym *sym = &mod->syms[si];
+      if (!si || sym->st_shndx != SHN_UNDEF)
+        continue;
+      uintptr_t *ptr = (uintptr_t *)((uintptr_t)mod->load_base + rels[j].r_offset);
+      if (!state[si]) {
+        const char *name = mod->dynstrtab + sym->st_name;
+        cache[si] = resolver(mod, name);
+        state[si] = cache[si] ? 1 : 2;
+        if (!cache[si] && ELF64_ST_BIND(sym->st_info) != STB_WEAK) {
+          missing++;
+          debug_log("so: %s: missing import %s\n", mod->soname, name);
+        }
+      }
+      if (state[si] == 1)
+        *ptr = cache[si] + rels[j].r_addend;
+      else if (ELF64_ST_BIND(sym->st_info) == STB_WEAK)
+        *ptr = 0;
+      else
+        *ptr = (uintptr_t)mod->load_virtbase + rels[j].r_offset; // crash in an obvious place
+    }
+  }
+
+  free(cache);
+  free(state);
+  return missing;
+}
+
+so_module *so_first_module(void) {
+  return so_list;
+}
+
+so_module *so_module_at(uintptr_t addr) {
+  for (so_module *m = so_list; m; m = m->next)
+    if (m->load_virtbase && addr >= (uintptr_t)m->load_virtbase &&
+        addr < (uintptr_t)m->load_virtbase + m->load_size)
+      return m;
+  return NULL;
+}
+
+so_module *so_module_named(const char *name) {
+  if (!name)
+    return NULL;
+  const char *slash = strrchr(name, '/');
+  const char *base = slash ? slash + 1 : name;
+  for (so_module *m = so_list; m; m = m->next) {
+    const char *ms = strrchr(m->name, '/');
+    if (!strcmp(m->name, name) || !strcmp(m->soname, base) ||
+        !strcmp(ms ? ms + 1 : m->name, base))
+      return m;
+  }
+  return NULL;
+}
+
+const char *so_symbol_at(so_module *mod, uintptr_t addr, uintptr_t *sym_addr) {
+  const char *best = NULL;
+  uintptr_t best_addr = 0;
+  for (int i = 0; i < mod->num_syms; i++) {
+    const Elf64_Sym *sym = &mod->syms[i];
+    if (!so_sym_exported(sym))
+      continue;
+    const uintptr_t a = (uintptr_t)mod->load_virtbase + sym->st_value;
+    if (a <= addr && a >= best_addr && (sym->st_size == 0 || addr < a + sym->st_size || a > best_addr)) {
+      best = mod->dynstrtab + sym->st_name;
+      best_addr = a;
+    }
+  }
+  if (sym_addr)
+    *sym_addr = best_addr;
+  return best;
 }
 
 void so_execute_init_array(so_module *mod) {

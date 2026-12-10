@@ -44,6 +44,7 @@ struct iovec {
 #include "paths.h"
 #include "so_util.h"
 #include "libc_shim.h"
+#include "error.h"
 #include "pthr.h"
 #include "net_shim.h"
 
@@ -169,7 +170,16 @@ void sincosf_fake(float x, float *s, float *c) {
 }
 
 void android_set_abort_message_fake(const char *msg) {
-  (void)msg;
+  debug_log("abort message: %s\n", msg ? msg : "(null)");
+}
+
+void syslog_fake(int prio, const char *fmt, ...) {
+  char buf[1024];
+  va_list list;
+  va_start(list, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, list);
+  va_end(list);
+  debug_log("syslog(%d): %s\n", prio, buf);
 }
 
 size_t __ctype_get_mb_cur_max_fake(void) {

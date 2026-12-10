@@ -41,6 +41,9 @@
 #include "net_shim.h"
 #include "prefs.h"
 #include "save_manager.h"
+#ifdef __SWITCH2__
+#include "geode_loader.h"
+#endif
 
 static void *heap_so_base = NULL;
 static size_t heap_so_limit = 0;
@@ -642,7 +645,7 @@ int main(int argc, char **argv) {
     char log_path[600];
     snprintf(log_path, sizeof(log_path), "%s/stderr.log", path_base());
     freopen(log_path, "w", stderr);
-    debug_log("--- start (Switch 2 / kaiHEN build)\n");
+    debug_log("--- start (Switch 2 / kaiHEN build, built " __DATE__ " " __TIME__ ")\n");
   }
 #endif
 
@@ -727,6 +730,16 @@ int main(int argc, char **argv) {
     fmod_JNI_OnLoad(fake_vm, NULL);
   if (game_JNI_OnLoad)
     game_JNI_OnLoad(fake_vm, NULL);
+
+#ifdef __SWITCH2__
+  // Geode (optional): like the Android launcher, after the game's JNI_OnLoad
+  // and before the engine starts. Libraries go after the game's image.
+  {
+    char *next = (char *)game_mod.load_base + ALIGN_MEM(game_mod.load_size, 0x1000);
+    geode_set_library_region(next, (char *)heap_so_base + heap_so_limit - next);
+    geode_start(fake_vm);
+  }
+#endif
 
   // load assets loose from <base>/assets/: cocos2d fopen()s an absolute
   // ('/'-rooted) search path directly, so no .apk is needed
