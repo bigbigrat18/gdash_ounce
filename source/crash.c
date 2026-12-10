@@ -8,6 +8,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <switch.h>
 
@@ -111,4 +112,31 @@ void __libnx_exception_handler(ThreadExceptionDump *ctx) {
             (unsigned long)ctx->pc.x, (unsigned long)ctx->far.x);
   // let the system handle it as before (error screen, back to hbmenu)
   svcReturnFromException(MAKERESULT(Module_Kernel, KernelError_UnhandledUserInterrupt));
+}
+
+// abort() for the loaded libraries: logs who called it, then aborts
+void crash_abort(void) {
+  char path[600];
+  snprintf(path, sizeof(path), "%s/crash.txt", path_base());
+  FILE *f = fopen(path, "w");
+  if (f) {
+    uintptr_t ret = (uintptr_t)__builtin_return_address(0);
+    fprintf(f, "abort() called from 0x%lx ", (unsigned long)ret);
+    describe(f, ret);
+    fprintf(f, "\nbacktrace (frame pointers):\n");
+    uintptr_t fp = (uintptr_t)__builtin_frame_address(0);
+    for (int i = 0; i < 48 && fp && readable(fp, 16); i++) {
+      uintptr_t next = ((uintptr_t *)fp)[0];
+      uintptr_t r = ((uintptr_t *)fp)[1];
+      fprintf(f, "  #%-2d 0x%lx ", i, (unsigned long)r);
+      describe(f, r);
+      fputc('\n', f);
+      if (next <= fp)
+        break;
+      fp = next;
+    }
+    fclose(f);
+  }
+  debug_log("abort() called (details in crash.txt)\n");
+  abort();
 }

@@ -41,6 +41,7 @@ void sincos_fake(double x, double *s, double *c);
 void sincosf_fake(float x, float *s, float *c);
 int pthread_setname_np_fake(void *thread, const char *name);
 void android_set_abort_message_fake(const char *msg);
+void syslog_fake(int prio, const char *fmt, ...);
 size_t __ctype_get_mb_cur_max_fake(void);
 long sysconf_fake(int name);
 struct timespec;

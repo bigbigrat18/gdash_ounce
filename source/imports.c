@@ -41,6 +41,7 @@
 #include "net_shim.h"
 #include "pthr.h"
 #include "imports.h"
+#include "error.h"
 
 // crt/newlib-provided symbols we forward by address
 extern int __cxa_atexit(void (*)(void *), void *, void *);
@@ -266,7 +267,7 @@ DynLibFunction dynlib_functions[] = {
   { "gettid", (uintptr_t)&gettid_fake },
   { "syscall", (uintptr_t)&syscall_fake },
   { "sysconf", (uintptr_t)&sysconf_fake },
-  { "syslog", (uintptr_t)&ret0 },
+  { "syslog", (uintptr_t)&syslog_fake },
   { "android_set_abort_message", (uintptr_t)&android_set_abort_message_fake },
   { "setpriority", (uintptr_t)&setpriority_fake },
   { "basename", (uintptr_t)&basename_fake },
@@ -347,7 +348,7 @@ DynLibFunction dynlib_functions[] = {
   { "tanh", (uintptr_t)&tanh },
 
   // --- memory / stdlib --------------------------------------------------------
-  { "abort", (uintptr_t)&abort },
+  { "abort", (uintptr_t)&crash_abort },
   { "atof", (uintptr_t)&atof },
   { "atoi", (uintptr_t)&atoi },
   { "bsearch", (uintptr_t)&bsearch },
