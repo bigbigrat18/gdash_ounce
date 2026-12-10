@@ -28,6 +28,9 @@
 #include "paths.h"
 #include "util.h"
 #include "jni_fake.h"
+#ifdef __SWITCH2__
+#include "geode_loader.h"
+#endif
 #include "prefs.h"
 #include "audio.h"
 #include "net_shim.h"
@@ -369,6 +372,8 @@ static juint call_int(const char *name, va_list va) {
   }
   if (!strcmp(name, "getAPILevel"))
     return ANDROID_SDK_INT;
+  if (!strcmp(name, "getLauncherVersion"))
+    return 32; // Geode launcher 1.9.1
   return 0;
 }
 
@@ -413,6 +418,14 @@ static void *call_object(const char *name, va_list va) {
     return jni_make_object("Context");
   if (!strcmp(name, "getAssets"))
     return jni_make_object("AssetManager");
+
+#ifdef __SWITCH2__
+  // --- Geode (com/geode/launcher/utils/GeodeUtils) ---
+  if (!strcmp(name, "getBaseDirectory"))
+    return jni_make_string(geode_base_dir());
+  if (!strcmp(name, "getInternalDirectory"))
+    return jni_make_string(geode_internal_dir());
+#endif
 
   if (!strcmp(name, "getUserID"))
     return jni_make_string(net_user_id());

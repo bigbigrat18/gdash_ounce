@@ -42,7 +42,7 @@
 #include "prefs.h"
 #include "save_manager.h"
 #ifdef __SWITCH2__
-#include "geode_probe.h"
+#include "geode_loader.h"
 #endif
 
 static void *heap_so_base = NULL;
@@ -716,11 +716,6 @@ int main(int argc, char **argv) {
   so_finalize(&game_mod);
   so_flush_caches(&game_mod);
 
-#ifdef __SWITCH2__
-  // geode-test: can we patch mapped game code and use JIT memory? (debug.log)
-  geode_probe_run(so_try_find_addr_rx(&game_mod, "_ZN7cocos2d11CCFileUtils14purgeFileUtilsEv"));
-#endif
-
   // fake TLS must exist before any game code runs (static ctors read the
   // stack-guard cookie); init_array below is game code
   pthr_install_fake_tls();
@@ -735,6 +730,16 @@ int main(int argc, char **argv) {
     fmod_JNI_OnLoad(fake_vm, NULL);
   if (game_JNI_OnLoad)
     game_JNI_OnLoad(fake_vm, NULL);
+
+#ifdef __SWITCH2__
+  // Geode (optional): like the Android launcher, after the game's JNI_OnLoad
+  // and before the engine starts. Libraries go after the game's image.
+  {
+    char *next = (char *)game_mod.load_base + ALIGN_MEM(game_mod.load_size, 0x1000);
+    geode_set_library_region(next, (char *)heap_so_base + heap_so_limit - next);
+    geode_start(fake_vm);
+  }
+#endif
 
   // load assets loose from <base>/assets/: cocos2d fopen()s an absolute
   // ('/'-rooted) search path directly, so no .apk is needed
