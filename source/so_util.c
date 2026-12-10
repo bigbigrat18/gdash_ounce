@@ -214,6 +214,13 @@ void so_finalize(so_module *mod) {
     fatal_error("Error: ldr:ro mapped %s at %p,\nnot at %p where it was relocated for.",
                 mod->name, (void *)base, mod->load_virtbase);
   }
+
+  // RO takes the heap pages at load_base while the image is mapped, so
+  // symbol lookups after this point (dlsym, late so_find_addr_rx) must read
+  // .dynsym/.dynstr from the mapped image, which is readable
+  const uintptr_t delta = (uintptr_t)mod->load_virtbase - (uintptr_t)mod->load_base;
+  mod->syms = (Elf64_Sym *)((uintptr_t)mod->syms + delta);
+  mod->dynstrtab = mod->dynstrtab + delta;
 }
 
 #else /* Switch 1 */
