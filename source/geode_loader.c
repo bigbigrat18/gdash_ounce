@@ -497,7 +497,12 @@ static int warn_enosys(const char *what) {
 static int ext_epoll_create1(int flags) { (void)flags; return warn_enosys("epoll_create1"); }
 static int ext_epoll_ctl(int a, int b, int c, void *d) { (void)a; (void)b; (void)c; (void)d; return warn_enosys("epoll_ctl"); }
 static int ext_epoll_wait(int a, void *b, int c, int d) { (void)a; (void)b; (void)c; (void)d; return warn_enosys("epoll_wait"); }
-static int ext_eventfd(unsigned v, int flags) { (void)v; (void)flags; return warn_enosys("eventfd"); }
+static int ext_eventfd(unsigned v, int flags) {
+  int fd = eventfd_fake(v, flags);
+  if (fd < 0)
+    debug_log("geode: eventfd failed (errno %d)\n", errno);
+  return fd;
+}
 static int ext_pipe2(int fds[2], int flags) { (void)flags; return pipe_fake(fds); }
 static long ext_sendmsg(int fd, const void *m, int f) { (void)fd; (void)m; (void)f; return warn_enosys("sendmsg"); }
 static int ext_mmsg(int fd, void *v, unsigned n, int f) { (void)fd; (void)v; (void)n; (void)f; return warn_enosys("sendmmsg/recvmmsg"); }
