@@ -390,7 +390,7 @@ static int64_t call_long(const char *name, va_list va) {
 
 static float call_float(const char *name, va_list va) {
   if (!strcmp(name, "getDeviceRefreshRate"))
-    return 60.0f;
+    return (float)config_target_fps();
   if (!strcmp(name, "getFloatForKey")) {
     const char *key = obj_str(va_arg(va, void *));
     float def = (float)va_arg(va, double);

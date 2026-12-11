@@ -127,16 +127,27 @@ static void check_data(void) {
                 "(sprites, fonts, plists -- not just audio)\ninto\n%s/.", path_assets());
 }
 
+// auto: 1920x1080 handheld (the Switch 2 panel); docked, the console's TV
+// output setting (3840x2160 at 4K). Picked once at start: changing mode while
+// running keeps this size, and the system scales it.
 static void set_screen_size(int w, int h) {
-  if (w <= 0 || h <= 0 || w > 1920 || h > 1080) {
-    if (appletGetOperationMode() == AppletOperationMode_Console) {
-      screen_width = 1920; screen_height = 1080;
-    } else {
-      screen_width = 1280; screen_height = 720;
-    }
-  } else {
+  if (w > 0 && h > 0 && w <= 3840 && h <= 2160) {
     screen_width = w; screen_height = h;
+    return;
   }
+  screen_width = 1920; screen_height = 1080;
+#ifdef __SWITCH2__
+  if (appletGetOperationMode() == AppletOperationMode_Console) {
+    NWindow *nw = nwindowGetDefault();
+    u32 tw = 0, th = 0;
+    // 0x0 docked = the TV output resolution
+    if (R_SUCCEEDED(nwindowSetModeDimensions(nw, 1920, 1080, 0, 0)) &&
+        R_SUCCEEDED(nwindowGetDimensions(nw, &tw, &th)) &&
+        tw >= 1280 && th >= 720 && tw <= 3840 && th <= 2160) {
+      screen_width = (int)tw; screen_height = (int)th;
+    }
+  }
+#endif
 }
 
 // The game opens its save files for reading before ever creating them; make
@@ -243,6 +254,43 @@ static EGLDisplay s_dpy = EGL_NO_DISPLAY;
 static EGLSurface s_surf = EGL_NO_SURFACE;
 static EGLContext s_ctx = EGL_NO_CONTEXT;
 
+// ---------------------------------------------------------------------------
+// -uhd textures
+// ---------------------------------------------------------------------------
+
+// The Android build's CCDirector::updateContentScale tops out at a content
+// scale of 2 (the -hd sprites, made for 640 px high), which 1080p stretches
+// 1.7x. Its CCFileUtils still looks up -uhd files at a scale of 4, as on PC.
+// When assets/ has -uhd sprites, replace updateContentScale with the PC High
+// setting: scale 4, and loaded quality kTextureQualityHigh (3) at +400.
+static void (*gd_set_content_scale)(void *director, float scale);
+
+static void uhd_update_content_scale(void *director, int quality) {
+  (void)quality;
+  gd_set_content_scale(director, 4.0f);
+  *(int *)((char *)director + 400) = 3;
+}
+
+static void uhd_textures_install(void) {
+  if (!config.uhd_textures)
+    return;
+  char probe[600];
+  struct stat st;
+  snprintf(probe, sizeof(probe), "%s/GJ_GameSheet-uhd.png", path_assets());
+  if (stat(probe, &st) < 0)
+    return;
+  static const char update_sym[] =
+    "_ZN7cocos2d10CCDirector18updateContentScaleENS_14TextureQualityE";
+  uintptr_t update = so_try_find_addr(&game_mod, update_sym);
+  uintptr_t set = so_try_find_addr_rx(&game_mod, "_ZN7cocos2d10CCDirector21setContentScaleFactorEf");
+  // the build this was read from stores the loaded quality with
+  // `str w0, [x19, #400]` at +0x8c; another layout keeps the game's code
+  if (!update || !set || *(uint32_t *)(update + 0x8c) != 0xb9019260u)
+    return;
+  gd_set_content_scale = (void *)set;
+  hook_arm64(update, (uintptr_t)&uhd_update_content_scale);
+}
+
 static void init_egl(void) {
   s_dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
   if (s_dpy == EGL_NO_DISPLAY)
@@ -265,6 +313,15 @@ static void init_egl(void) {
 
   NWindow *nw = nwindowGetDefault();
   nwindowSetDimensions(nw, screen_width, screen_height);
+#ifdef __SWITCH2__
+  // Ask VI2 for 120 Hz (handheld screen, or a 120 Hz TV) and present every
+  // 1/target_fps s there; on a 60 Hz display, every refresh. OunceVK paces
+  // with this window interval (nwindowGetPresentInterval).
+  {
+    const u32 fps = (u32)config_target_fps();
+    nwindowSetFrameRates(nw, fps, fps > 60 ? 60 : fps, true);
+  }
+#endif
   s_surf = eglCreateWindowSurface(s_dpy, cfg, (EGLNativeWindowType)nw, NULL);
   if (s_surf == EGL_NO_SURFACE)
     fatal_error("eglCreateWindowSurface failed.");
@@ -275,7 +332,7 @@ static void init_egl(void) {
     fatal_error("eglCreateContext failed.");
 
   eglMakeCurrent(s_dpy, s_surf, s_surf, s_ctx);
-  eglSwapInterval(s_dpy, 1); // 60 fps
+  eglSwapInterval(s_dpy, 1);
   glViewport(0, 0, screen_width, screen_height);
 }
 
@@ -364,6 +421,13 @@ static float cursor_x, cursor_y;
 static u64 cursor_last_move_tick;
 
 static void cursor_update(void) {
+  // frame time in seconds (the loop runs at target_fps, not a fixed 60)
+  static u64 last_tick;
+  const u64 now = armGetSystemTick();
+  float dt = last_tick ? (float)(now - last_tick) / (float)armGetSystemTickFreq()
+                       : 1.0f / (float)config_target_fps();
+  last_tick = now;
+  if (dt > 0.1f) dt = 0.1f;
   const HidAnalogStickState rs = padGetStickPos(&pad, 1);
   const HidAnalogStickState ls = padGetStickPos(&pad, 0);
   // either stick moves the cursor; right stick has priority
@@ -376,8 +440,8 @@ static void cursor_update(void) {
   if (fabsf(dy) < 0.25f) dy = 0.f;
   if (dx != 0.f || dy != 0.f) {
     const float speed = (float)config.cursor_speed * ((float)screen_height / 720.0f);
-    cursor_x += dx * speed / 60.0f;
-    cursor_y -= dy * speed / 60.0f; // stick up = cursor up (screen y down)
+    cursor_x += dx * speed * dt;
+    cursor_y -= dy * speed * dt; // stick up = cursor up (screen y down)
     if (cursor_x < 0.f) cursor_x = 0.f;
     if (cursor_y < 0.f) cursor_y = 0.f;
     if (cursor_x > (float)screen_width - 1.f)  cursor_x = (float)screen_width - 1.f;
@@ -710,6 +774,8 @@ int main(int argc, char **argv) {
     if (purge)
       hook_arm64(purge, (uintptr_t)&ret0);
   }
+
+  uhd_textures_install();
 
   so_finalize(&fmod_mod);
   so_flush_caches(&fmod_mod);

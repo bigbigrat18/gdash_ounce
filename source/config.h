@@ -44,6 +44,8 @@ typedef struct {
   int screen_height;
   int cursor_speed;    // pointer speed for the stick-driven cursor, px/s at 720p
   int menu_autosave_interval_seconds; // 0 disables menu autosave; default 30
+  int target_fps;      // frame rate; default 120 (needs a 120 Hz display)
+  int uhd_textures;    // 1: use -uhd sprites when assets/ has them (default)
 } Config;
 
 extern Config config;
@@ -53,5 +55,8 @@ int write_config(const char *file);
 
 // two-letter language code for Cocos2dxHelper.getCurrentLanguage ("en", ...)
 const char *config_lang_iso2(void);
+
+// config.target_fps clamped to 30..240
+int config_target_fps(void);
 
 #endif
