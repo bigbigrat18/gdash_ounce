@@ -18,13 +18,15 @@
   CONFIG_VAR_INT(screen_width); \
   CONFIG_VAR_INT(screen_height); \
   CONFIG_VAR_INT(cursor_speed); \
-  CONFIG_VAR_INT(menu_autosave_interval_seconds);
+  CONFIG_VAR_INT(menu_autosave_interval_seconds); \
+  CONFIG_VAR_INT(target_fps); \
+  CONFIG_VAR_INT(uhd_textures);
 
 Config config;
 
 // actual screen size that is in use right now
-int screen_width = 1280;
-int screen_height = 720;
+int screen_width = 1920;
+int screen_height = 1080;
 
 static inline void parse_var(const char *name, const char *value) {
   #define CONFIG_VAR_INT(var) if (!strcmp(name, #var)) { config.var = atoi(value); return; }
@@ -36,10 +38,12 @@ int read_config(const char *file) {
   char line[1024] = { 0 };
 
   memset(&config, 0, sizeof(Config));
-  config.screen_width = -1;  // auto (picks 720p handheld / 1080p docked)
+  config.screen_width = -1;  // auto (1920x1080)
   config.screen_height = -1;
   config.cursor_speed = 900; // stick cursor speed, px/s at 720p
   config.menu_autosave_interval_seconds = 30;
+  config.target_fps = 120;
+  config.uhd_textures = 1;
 
   FILE *f = fopen(file, "r");
   if (f == NULL)
@@ -78,6 +82,14 @@ int write_config(const char *file) {
   fclose(f);
 
   return 0;
+}
+
+int config_target_fps(void) {
+  int fps = config.target_fps;
+  if (fps <= 0) fps = 120;
+  if (fps < 30) fps = 30;
+  if (fps > 240) fps = 240;
+  return fps;
 }
 
 // Two-letter code for Cocos2dxHelper.getCurrentLanguage; the game only

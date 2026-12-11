@@ -107,8 +107,16 @@ works.
 
 `config.txt` is created on first run:
 
-* `screen_width` / `screen_height` — render resolution; `-1` auto-picks
-  1280x720 handheld / 1920x1080 docked.
+* `screen_width` / `screen_height` — render resolution (up to 3840x2160);
+  `-1` picks 1920x1080 handheld and the console's TV output resolution docked
+  (3840x2160 at 4K). It is picked at start: restart after docking or undocking.
+* `target_fps` — frame rate, **120** by default. The port asks the system
+  for 120 Hz (handheld screen, or a 120 Hz TV) and falls back to 60 fps on a
+  60 Hz display.
+* `uhd_textures` — **1** by default: when `assets/` has the `-uhd` sprites
+  (e.g. `GJ_GameSheet-uhd.png`), use them as the PC version's High texture
+  quality does. The Android build alone stops at the `-hd` sprites, which 1080p
+  stretches about 1.7x. `0` keeps `-hd`.
 * `cursor_speed` — pointer speed of the stick-driven cursor, px/s at 720p.
 * `menu_autosave_interval_seconds` — menu save cooldown, **30** seconds by
   default; `0` disables menu autosaves. Old `autosave_interval_seconds` entries
