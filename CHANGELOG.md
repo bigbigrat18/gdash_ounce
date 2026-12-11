@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1.0 — 2026-12-11 — 1080p/4K, 120 Hz and -uhd textures
+
+Thanks to [@shodowlo](https://github.com/shodowlo) for this update
+(bigbigrat18/gdash_ounce#5).
+
+- Render at 1920x1080 handheld (was 1280x720). Docked, use the console's TV
+  output resolution, up to 3840x2160 at 4K. Picked at start: restart after
+  docking or undocking.
+- 120 Hz: the port asks the system for 120 Hz (handheld screen, or a 120 Hz TV)
+  and falls back to 60 fps on a 60 Hz display. New `target_fps` option in
+  `config.txt` (default 120).
+- `-uhd` textures: when `assets/` has the PC version's `-uhd` sprites (from
+  `Geometry Dash/Resources` of the Steam version), the game uses them like the
+  PC's High texture quality. New `uhd_textures` option (default 1).
+- The stick cursor moves at the same speed at any frame rate.
+
 ## 2.0.0 — 2026-12-10 — GD 2.2091 + Geode
 
 **Geometry Dash 2.2091 with the Geode mod loader on Switch 2.**

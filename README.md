@@ -11,6 +11,10 @@
 > **v2.0 runs Geometry Dash 2.2091 (Android 2.2.145) with [Geode](https://geode-sdk.org) v6.1.0 on Switch 2.**
 > Browse the Geode index and install mods right in the game (yes, Eclipse works).
 > Geode needs exactly **2.2091** — see [Geode](#geode-switch-2) below.
+>
+> **v2.1: 1080p handheld, up to 4K docked, 120 Hz, and PC `-uhd` textures**
+> (optional) — see [1080p/4K, 120 Hz and -uhd textures](#1080p4k-120-hz-and--uhd-textures-switch-2).
+> Thanks to [@shodowlo](https://github.com/shodowlo).
 
 A wrapper/port of the Android releases of **Geometry Dash**, **Meltdown**,
 **SubZero**, **World**, and **Lite**. It loads the original arm64 game binaries —
@@ -68,6 +72,23 @@ crashes, `debug.log`, `crash.txt` and `geode/logcat.txt` are what to send.
 
 How it works (code patching through kaiHEN, JIT pages for hooks, a small
 dynamic linker for mods) is written up in [docs/GEODE.md](docs/GEODE.md).
+
+### 1080p/4K, 120 Hz and -uhd textures (Switch 2)
+
+* **Resolution:** 1920x1080 handheld; docked, the console's TV output
+  resolution (3840x2160 at 4K). It's picked when the game starts, so restart
+  after docking or undocking. Set `screen_width`/`screen_height` in
+  `config.txt` to force a size.
+* **120 Hz:** on by default (`target_fps = 120`). The handheld screen and
+  120 Hz TVs run at 120; a 60 Hz TV runs at 60. Lower `target_fps` if docked
+  4K stutters.
+* **-uhd textures (optional):** copy the `-uhd` files from the PC/Steam
+  version's `Geometry Dash/Resources` folder into `assets/` (e.g.
+  `GJ_GameSheet-uhd.png`) and the game uses them, like the PC's High texture
+  quality. Without them it keeps the Android `-hd` sprites. `uhd_textures = 0`
+  turns this off.
+
+Contributed by [@shodowlo](https://github.com/shodowlo).
 
 ### How to install
 
